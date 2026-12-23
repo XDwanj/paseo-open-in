@@ -250,6 +250,36 @@ process.stdout.write(JSON.stringify({ message: "Custom opened " + payload.filePa
   }
 });
 
+test("selectWindowForTarget never treats home directory as exact_folder for nested projects", () => {
+  const homeDir = os.homedir();
+  const staleHomeProcess: ActiveVsCodeWindow = {
+    socketPath: "/run/user/1000/vscode-ipc-stale.sock",
+    remoteCliPath: "/bin/code",
+    cwd: homeDir,
+    workspaceFile: null,
+    folders: [homeDir],
+    source: "process",
+    mtimeMs: 3000,
+  };
+  const masterWindow: ActiveVsCodeWindow = {
+    socketPath: "/run/user/1000/vscode-ipc-master.sock",
+    remoteCliPath: "/bin/code",
+    cwd: path.join(homeDir, "Project/backend/master"),
+    workspaceFile: path.join(homeDir, "Project/backend/master/master.code-workspace"),
+    folders: [path.join(homeDir, "Project/backend/master")],
+    source: "extensionHost",
+    mtimeMs: 1000,
+  };
+
+  const matched = selectWindowForTarget(
+    [staleHomeProcess, masterWindow],
+    path.join(homeDir, "Project/backend/fix_unmounted/main.go"),
+    path.join(homeDir, "Project/backend/fix_unmounted"),
+  );
+  assert.equal(matched?.window.socketPath, masterWindow.socketPath);
+  assert.equal(matched?.reason, "sibling_workspace");
+});
+
 test("resolveFilePath and buildVsCodeRemoteFallbackUrl handle relative and absolute paths", () => {
   assert.equal(resolveFilePath("/work/ws", "a/b.go"), "/work/ws/a/b.go");
   assert.equal(resolveFilePath("/work/ws", "/abs/c.go"), "/abs/c.go");

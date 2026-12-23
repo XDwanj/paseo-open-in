@@ -10,8 +10,9 @@ import type {
 } from "../shared/contracts";
 import {
   buildVsCodeRemoteFallbackUrl,
+  detectRecentSshRemoteAlias,
   discoverActiveVsCodeWindows,
-  findWorkspaceFileInDir,
+  findSiblingWorkspaceFile,
   normalizePosixPath,
   selectWindowForTarget,
   type ActiveVsCodeWindow,
@@ -307,10 +308,12 @@ export async function executeOpenTarget(
 
   let fallbackWorkspaceFile = match?.window.workspaceFile ?? null;
   if (!fallbackWorkspaceFile && input.action === "open_workspace") {
-    fallbackWorkspaceFile = await findWorkspaceFileInDir(workspaceDir);
+    fallbackWorkspaceFile = await findSiblingWorkspaceFile(workspaceDir);
   }
 
-  const sshHostAlias = settings.sshHostAlias.trim() || os.hostname();
+  const configuredAlias = settings.sshHostAlias.trim();
+  const detectedAlias = configuredAlias ? null : await detectRecentSshRemoteAlias();
+  const sshHostAlias = configuredAlias || detectedAlias || os.hostname();
   const fallbackUrl = buildVsCodeRemoteFallbackUrl({
     sshHostAlias,
     action: input.action,

@@ -389,13 +389,18 @@ export function selectWindowForTarget(
 
   for (const win of windows) {
     for (const folder of win.folders) {
-      if (isPathInside(normTarget, folder) || isPathInside(normWorkspace, folder)) {
+      const normFolder = normalizePosixPath(folder);
+      const isTooBroad =
+        (normFolder === "/" || normFolder === normalizePosixPath(os.homedir())) &&
+        normWorkspace !== normFolder;
+      if (isTooBroad) continue;
+      if (isPathInside(normTarget, normFolder) || isPathInside(normWorkspace, normFolder)) {
         const score =
-          folder.length * 10 +
+          normFolder.length * 10 +
           (win.source === "extensionHost" ? 1000 : 0) +
           (win.workspaceFile ? 50 : 0);
         if (!bestExact || score > bestExact.score) {
-          bestExact = { window: win, folder, score };
+          bestExact = { window: win, folder: normFolder, score };
         }
       }
     }
@@ -445,6 +450,88 @@ export function selectWindowForTarget(
     reason: "fallback_window",
     matchedFolder: null,
   };
+}
+
+/**
+ * Find the most recently used `ssh-remote+<host>` alias from VS Code Server logs
+ * so fallback `vscode://` URLs work out of the box even when `sshHostAlias` is empty.
+ */
+export async function detectRecentSshRemoteAlias(homeDir = os.homedir()): Promise<string | null> {
+  const logsRoot = path.join(homeDir, ".vscode-server", "data", "logs");
+  let sessionDirs: string[];
+  try {
+    sessionDirs = (await fs.readdir(logsRoot)).sort().reverse().slice(0, 6);
+  } catch {
+    return null;
+  }
+
+  for (const session of sessionDirs) {
+    const sessionPath = path.join(logsRoot, session);
+    let entries;
+    try {
+      entries = await fs.readdir(sessionPath, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    const extHostDirs = entries
+      .filter((e) => e.isDirectory() && e.name.startsWith("exthost"))
+      .map((e) => e.name)
+      .sort()
+      .reverse();
+
+    for (const eh of extHostDirs) {
+      const logFile = path.join(sessionPath, eh, "remoteexthost.log");
+      try {
+        const content = await fs.readFile(logFile, "utf8");
+        const matches = [...content.matchAll(/ssh-remote\+([A-Za-z0-9._:@-]+)/g)];
+        if (matches.length > 0) {
+          const alias = matches[matches.length - 1][1];
+          if (alias) return alias;
+        }
+      } catch {
+        // Ignore unreadable or missing log
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Search for a sibling directory's `.code-workspace` file that references `workspaceDir`
+ * (or sits in a sibling `master/` directory), without modifying any file.
+ */
+export async function findSiblingWorkspaceFile(workspaceDir: string): Promise<string | null> {
+  const normWs = normalizePosixPath(workspaceDir);
+  const direct = await findWorkspaceFileInDir(normWs);
+  if (direct) return direct;
+
+  const parentDir = normalizePosixPath(path.posix.dirname(normWs));
+  if (!parentDir || parentDir === "/" || parentDir === normWs) return null;
+
+  let siblings;
+  try {
+    siblings = await fs.readdir(parentDir, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+
+  let masterFallback: string | null = null;
+  for (const entry of siblings) {
+    if (!entry.isDirectory()) continue;
+    const siblingDir = path.posix.join(parentDir, entry.name);
+    const wsFile = await findWorkspaceFileInDir(siblingDir);
+    if (!wsFile) continue;
+    const folders = await parseWorkspaceFileFolders(wsFile);
+    if (folders.some((f) => isPathInside(normWs, f))) {
+      return wsFile;
+    }
+    if (entry.name === "master" || entry.name === "main") {
+      masterFallback = wsFile;
+    }
+  }
+
+  return masterFallback;
 }
 
 /**
