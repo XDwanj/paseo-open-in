@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Example custom opener script for paseo-open-in.
+"""paseo-open-in 自定义打开脚本示例。
 
-Reads the JSON payload from stdin, optionally performs custom logic,
-and opens the target file/workspace in VS Code via the detected Remote IPC socket.
+从 stdin 读取 Paseo 插件传入的 JSON 上下文，可在打开 VS Code 前后加入任意自定义逻辑，
+然后通过检测到的 Remote IPC socket 无弹窗打开目标文件或工作区。
 """
 
 import json
@@ -17,8 +17,8 @@ def main() -> None:
     sock = payload.get("vscodeIpcSocket")
 
     if not cli or not sock:
-        # Ask Paseo client to open fallbackUrl (vscode://vscode-remote/...)
-        print(json.dumps({"fallbackUrl": payload["fallbackUrl"]}))
+        # 本机无活跃 VS Code Remote 窗口时，通知 Paseo 客户端使用兜底链接唤起
+        print(json.dumps({"fallbackUrl": payload["fallbackUrl"]}, ensure_ascii=False))
         return
 
     env = os.environ.copy()
@@ -37,7 +37,7 @@ def main() -> None:
         args = [cli, "-n", payload["workspaceDir"]]
 
     subprocess.run(args, env=env, check=True)
-    print(json.dumps({"message": f"Opened via custom script: {args[-1]}"}))
+    print(json.dumps({"message": f"已通过自定义脚本打开：{args[-1]}"}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
   "name": "paseo-open-in",
   "version": "0.1.0",
   "type": "module",
-  "description": "Open Paseo file links and workspaces in VS Code (with multi-root workspace IPC routing) or custom scripts.",
+  "description": "将 Paseo 聊天中的文件路径与工作区通过智能多根窗口路由在 VS Code 或自定义脚本中打开。",
   "license": "MIT",
   "repository": {
     "type": "git",

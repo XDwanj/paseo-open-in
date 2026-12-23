@@ -110,7 +110,7 @@ async function runCustomScript(
     return {
       ok: false,
       mode: "error",
-      message: `Preset "${preset.name}" has an empty script command.`,
+      message: `预设「${preset.name}」未配置可执行脚本路径。`,
     };
   }
 
@@ -145,7 +145,7 @@ async function runCustomScript(
       finish({
         ok: false,
         mode: "error",
-        message: `Custom script "${preset.name}" timed out after 15s.`,
+        message: `自定义脚本「${preset.name}」执行超过 15 秒已超时。`,
       });
     }, 15_000);
 
@@ -160,18 +160,18 @@ async function runCustomScript(
       finish({
         ok: false,
         mode: "error",
-        message: `Failed to run "${preset.name}": ${err.message}`,
+        message: `无法启动自定义脚本「${preset.name}」：${err.message}`,
       });
     });
 
     child.on("close", (code) => {
       const trimmedOut = stdout.trim();
       if (code !== 0) {
-        const detail = stderr.trim() || trimmedOut || `exit code ${code ?? "unknown"}`;
+        const detail = stderr.trim() || trimmedOut || `退出码 ${code ?? "unknown"}`;
         finish({
           ok: false,
           mode: "error",
-          message: `Script "${preset.name}" failed: ${detail}`,
+          message: `自定义脚本「${preset.name}」执行失败：${detail}`,
         });
         return;
       }
@@ -192,7 +192,7 @@ async function runCustomScript(
               message:
                 typeof parsed.message === "string" && parsed.message.trim()
                   ? parsed.message.trim()
-                  : `Opening via "${preset.name}" URL`,
+                  : `正在通过「${preset.name}」返回的链接打开`,
               matchedWindow: payload.matchedWindowCwd ?? undefined,
             });
             return;
@@ -214,7 +214,7 @@ async function runCustomScript(
       finish({
         ok: true,
         mode: "script",
-        message: trimmedOut || `Ran "${preset.name}"`,
+        message: trimmedOut || `已执行「${preset.name}」`,
         matchedWindow: payload.matchedWindowCwd ?? undefined,
       });
     });
@@ -240,7 +240,7 @@ async function runBuiltInVsCode(options: {
       ok: true,
       mode: "fallback_url",
       fallbackUrl,
-      message: "No active VS Code Remote IPC socket found; launching via vscode:// URL.",
+      message: "未检测到活跃的 VS Code Remote IPC 窗口，改用 vscode:// 链接唤起。",
     };
   }
 
@@ -269,7 +269,7 @@ async function runBuiltInVsCode(options: {
     return {
       ok: true,
       mode: "ipc",
-      message: `Opened ${label} in VS Code (${path.posix.basename(match.window.cwd)})`,
+      message: `已在 VS Code（${path.posix.basename(match.window.cwd)}）中打开 ${label}`,
       matchedWindow: match.window.cwd,
     };
   } catch (err) {
@@ -278,7 +278,7 @@ async function runBuiltInVsCode(options: {
       ok: true,
       mode: "fallback_url",
       fallbackUrl,
-      message: "VS Code IPC open failed; launching via vscode:// URL.",
+      message: "VS Code IPC 打开失败，改用 vscode:// 链接唤起。",
       matchedWindow: match.window.cwd,
     };
   }
@@ -294,7 +294,7 @@ export async function executeOpenTarget(
     return {
       ok: false,
       mode: "error",
-      message: "No Open In preset is configured.",
+      message: "尚未配置任何打开方式预设。",
     };
   }
 

@@ -342,7 +342,7 @@ export class OpenInWorkspaceController {
       items.push({
         kind: "item",
         id: "open-current-file",
-        title: `Open ${basenameOf(activeFilePath)}${lineSuffix}`,
+        title: `打开文件 ${basenameOf(activeFilePath)}${lineSuffix}`,
         icon: "FileCode2",
         behavior: {
           kind: "action",
@@ -355,7 +355,7 @@ export class OpenInWorkspaceController {
     items.push({
       kind: "item",
       id: "open-workspace",
-      title: `Open Workspace in ${presetName}`,
+      title: `在 ${presetName} 中打开工作区`,
       icon: "FolderOpen",
       behavior: {
         kind: "action",
@@ -398,8 +398,8 @@ export class OpenInWorkspaceController {
       kind: "item",
       id: "toggle-auto-redirect",
       title: this.settings.autoRedirectFileClicks
-        ? "Auto-open file links: ON"
-        : "Auto-open file links: OFF",
+        ? "自动接管文件链接：开"
+        : "自动接管文件链接：关",
       icon: this.settings.autoRedirectFileClicks ? "Zap" : "ZapOff",
       behavior: {
         kind: "action",
@@ -414,7 +414,7 @@ export class OpenInWorkspaceController {
     items.push({
       kind: "item",
       id: "open-settings",
-      title: "Configure Open In...",
+      title: "配置外部打开...",
       icon: "Settings",
       behavior: {
         kind: "action",
@@ -425,8 +425,8 @@ export class OpenInWorkspaceController {
     });
 
     return {
-      title: "Open In",
-      label: "Open in",
+      title: "外部打开",
+      label: "打开",
       icon: "ExternalLink",
       behavior: {
         kind: "menu" as const,

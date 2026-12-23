@@ -8,14 +8,14 @@ export default function contribute(client: PluginClientContext) {
 
   const stopSettings = client.addSettingsScreen({
     id: "open-in",
-    title: "Open In",
+    title: "外部打开",
     icon: "ExternalLink",
     Component: OpenInSettingsScreen,
   });
 
   const stopOpenAction = client.addAction({
     id: "open",
-    title: "Open in VS Code / Custom Script",
+    title: "用外部工具打开（VS Code / 自定义脚本）",
     icon: "ExternalLink",
     context: "workspace",
     async run({ workspace }) {
@@ -31,7 +31,7 @@ export default function contribute(client: PluginClientContext) {
 
   const stopOpenWorkspaceAction = client.addAction({
     id: "open.workspace",
-    title: "Open Workspace in VS Code / Custom Script",
+    title: "用外部工具打开当前工作区",
     icon: "FolderOpen",
     context: "workspace",
     async run({ workspace }) {
@@ -47,7 +47,7 @@ export default function contribute(client: PluginClientContext) {
 
   const stopToggleAction = client.addAction({
     id: "toggle.auto",
-    title: "Toggle Auto-Open File Links",
+    title: "切换自动接管文件链接点击",
     icon: "Zap",
     context: "global",
     async run() {
@@ -71,26 +71,26 @@ export default function contribute(client: PluginClientContext) {
   const stopCmdOpen = client.addCommandCenterItem({
     id: "open-current",
     action: "open",
-    keywords: ["vscode", "editor", "open", "script", "code"],
+    keywords: ["vscode", "editor", "open", "script", "code", "外部打开", "打开"],
   });
 
   const stopCmdOpenWs = client.addCommandCenterItem({
     id: "open-workspace",
     action: "open.workspace",
-    keywords: ["vscode", "workspace", "folder", "open"],
+    keywords: ["vscode", "workspace", "folder", "open", "工作区", "打开"],
   });
 
   const stopCmdToggle = client.addCommandCenterItem({
     id: "toggle-auto-redirect",
     action: "toggle.auto",
-    keywords: ["vscode", "auto", "redirect", "file", "link"],
+    keywords: ["vscode", "auto", "redirect", "file", "link", "自动接管", "链接"],
   });
 
   const stopCmdSettings = client.addCommandCenterItem({
     id: "open-settings",
-    title: "Open In Settings",
+    title: "外部打开设置",
     icon: "Settings",
-    keywords: ["vscode", "open", "script", "settings"],
+    keywords: ["vscode", "open", "script", "settings", "外部打开", "设置"],
     context: "global",
     onSelect({ openSettings }) {
       openSettings("open-in");

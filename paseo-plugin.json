@@ -1,15 +1,15 @@
 {
   "id": "paseo-open-in",
-  "name": "Open In",
-  "description": "Open Paseo file links and workspaces in VS Code (with multi-root workspace IPC routing) or custom scripts.",
+  "name": "外部打开",
+  "description": "将 Paseo 聊天中的文件路径与工作区通过智能多根窗口路由在 VS Code 或自定义脚本中打开。",
   "translations": {
     "zh-CN": {
-      "name": "Open In",
-      "description": "将 Paseo 文件路径与工作区通过智能多根窗口路由在 VS Code 或自定义脚本中打开。"
+      "name": "外部打开",
+      "description": "将 Paseo 聊天中的文件路径与工作区通过智能多根窗口路由在 VS Code 或自定义脚本中打开。"
     }
   },
   "media": [],
   "requirements": {
-    "paseo": ">=0.22.4"
+    "paseo": ">=0.20.0"
   }
 }

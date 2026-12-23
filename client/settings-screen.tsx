@@ -86,7 +86,7 @@ export function OpenInSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const probe = useMutation({
     mutationFn: () => probeWindows({}),
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : "Failed to inspect VS Code windows");
+      toast.error(err instanceof Error ? err.message : "检测活跃 VS Code 窗口失败");
     },
   });
 
@@ -132,10 +132,6 @@ export function OpenInSettingsScreen({ theme, layout }: PluginSurfaceProps) {
         alignItems: "center" as const,
         gap: 8,
       },
-      presetMeta: {
-        flex: 1,
-        gap: 2,
-      },
       presetRow: {
         flexDirection: "row" as const,
         alignItems: "center" as const,
@@ -153,21 +149,21 @@ export function OpenInSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   );
 
   if (settings.status === "loading") {
-    return <Text style={styles.muted}>Loading Open In settings...</Text>;
+    return <Text style={styles.muted}>正在加载外部打开设置...</Text>;
   }
 
   if (settings.status === "error") {
-    return <Text style={styles.errorText}>Failed to load settings: {String(settings.error)}</Text>;
+    return <Text style={styles.errorText}>加载设置失败：{String(settings.error)}</Text>;
   }
 
   if (settings.status === "invalid") {
     return (
-      <SettingsSection title="Open In">
+      <SettingsSection title="外部打开">
         <SettingsCard>
-          <SettingsRow label="Invalid settings data" error={String(settings.error)}>
+          <SettingsRow label="设置数据格式无效" error={String(settings.error)}>
             <SettingsAction
-              label="Reset to defaults"
-              actionLabel="Reset"
+              label="恢复默认配置"
+              actionLabel="重置"
               onPress={() => void settings.reset()}
             />
           </SettingsRow>
@@ -185,13 +181,13 @@ export function OpenInSettingsScreen({ theme, layout }: PluginSurfaceProps) {
     if (ok && successMsg) {
       toast.show(successMsg, { variant: "success" });
     } else if (!ok) {
-      toast.error("Failed to save Open In settings");
+      toast.error("保存外部打开设置失败");
     }
   }
 
   async function handleSaveSshAlias() {
     if (draftSshAlias === null) return;
-    await savePatch({ sshHostAlias: draftSshAlias.trim() }, "SSH host alias saved");
+    await savePatch({ sshHostAlias: draftSshAlias.trim() }, "SSH 主机别名已保存");
     setDraftSshAlias(null);
   }
 
@@ -199,7 +195,7 @@ export function OpenInSettingsScreen({ theme, layout }: PluginSurfaceProps) {
     const trimmedName = newName.trim();
     const trimmedCommand = newCommand.trim();
     if (!trimmedName || !trimmedCommand) {
-      setFormError("Both preset name and script command are required.");
+      setFormError("请同时填写预设名称和可执行脚本路径。");
       return;
     }
     setFormError(null);
@@ -229,9 +225,9 @@ export function OpenInSettingsScreen({ theme, layout }: PluginSurfaceProps) {
       setNewName("");
       setNewCommand("");
       setNewArgs("");
-      toast.show(`Added preset "${trimmedName}"`, { variant: "success" });
+      toast.show(`已添加预设「${trimmedName}」`, { variant: "success" });
     } else {
-      toast.error("Failed to save preset");
+      toast.error("保存自定义脚本预设失败");
     }
   }
 
@@ -239,37 +235,39 @@ export function OpenInSettingsScreen({ theme, layout }: PluginSurfaceProps) {
     if (id === DEFAULT_PRESET_ID || presets.length <= 1) return;
     const remaining = presets.filter((p) => p.id !== id);
     const nextDefault =
-      values.defaultPresetId === id ? (remaining[0]?.id ?? DEFAULT_PRESET_ID) : values.defaultPresetId;
+      values.defaultPresetId === id
+        ? (remaining[0]?.id ?? DEFAULT_PRESET_ID)
+        : values.defaultPresetId;
     await savePatch(
       {
         presets: remaining,
         defaultPresetId: nextDefault,
       },
-      "Preset removed",
+      "已删除该预设",
     );
   }
 
   return (
     <View style={styles.container}>
-      <SettingsSection title="Behavior">
+      <SettingsSection title="基础行为">
         <SettingsCard>
           <SettingsSwitch
-            label="Auto-open file links"
-            hint="Automatically open clicked chat file links in your default preset (VS Code / custom script)."
+            label="自动接管文件链接点击"
+            hint="在聊天中点击文件路径链接时，自动交由默认打开方式（VS Code 或自定义脚本）打开。"
             value={values.autoRedirectFileClicks}
             disabled={settings.saving}
             onValueChange={(next) => void savePatch({ autoRedirectFileClicks: next })}
           />
           <SettingsSwitch
-            label="Close Paseo file tab after redirect"
-            hint="Close the temporary Paseo file tab after handing off to VS Code so repeated clicks always trigger."
+            label="跳转后自动关闭临时文件标签页"
+            hint="将文件交给外部工具打开后自动关闭 Paseo 刚弹出的临时文件 tab，保持聊天视野并确保重复点击可再次触发。"
             value={values.closeRedirectedTab}
             disabled={settings.saving || !values.autoRedirectFileClicks}
             onValueChange={(next) => void savePatch({ closeRedirectedTab: next })}
           />
           <SettingsSelect
-            label="Default opener"
-            hint="Used for automatic file link redirects, Cmd+Shift+O, and the Open in header button."
+            label="默认打开方式"
+            hint="用于自动接管文件链接、快捷键（Cmd+Shift+O）以及右上角「打开方式」按钮。"
             value={values.defaultPresetId}
             disabled={settings.saving}
             options={presets.map((p) => ({ label: p.name, value: p.id }))}
@@ -278,25 +276,25 @@ export function OpenInSettingsScreen({ theme, layout }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Remote SSH Fallback">
+      <SettingsSection title="Remote SSH 兜底配置">
         <SettingsCard>
           <SettingsInput
-            label="SSH host alias"
-            hint="Used for vscode://vscode-remote/ssh-remote+<alias> when no active VS Code Remote IPC window is detected. Leave empty to use host hostname."
+            label="SSH 主机别名"
+            hint="当本机未检测到活跃 VS Code Remote 窗口时，用于拼装 vscode://vscode-remote/ssh-remote+<别名> 唤起本地 VS Code。留空默认使用服务端主机名。"
             initialValue={values.sshHostAlias}
-            placeholder="e.g. dadao.xdwanj"
+            placeholder="例如：dadao.xdwanj"
             onChangeText={(text) => setDraftSshAlias(text)}
           />
           <SettingsAction
-            label="Save SSH alias"
-            actionLabel="Save"
+            label="保存 SSH 主机别名"
+            actionLabel="保存"
             disabled={settings.saving || draftSshAlias === null}
             onPress={() => void handleSaveSshAlias()}
           />
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Opener Presets">
+      <SettingsSection title="已配置的打开方式">
         <SettingsCard>
           {presets.map((preset) => (
             <SettingsRow
@@ -304,24 +302,28 @@ export function OpenInSettingsScreen({ theme, layout }: PluginSurfaceProps) {
               label={preset.name}
               hint={
                 preset.kind === "vscode"
-                  ? "Built-in smart multi-root VS Code IPC router"
+                  ? "内置智能多根 VS Code Remote IPC 路由（不修改 .code-workspace）"
                   : `${preset.command}${preset.args.length ? ` ${preset.args.join(" ")}` : ""}`
               }
             >
               <View style={styles.presetRow}>
                 <Text style={styles.muted}>
-                  {preset.id === values.defaultPresetId ? "Default" : preset.kind}
+                  {preset.id === values.defaultPresetId
+                    ? "当前默认"
+                    : preset.kind === "script"
+                      ? "自定义脚本"
+                      : "内置"}
                 </Text>
                 {preset.id !== DEFAULT_PRESET_ID ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Remove ${preset.name}`}
+                    accessibilityLabel={`删除预设 ${preset.name}`}
                     onPress={() => void handleRemovePreset(preset.id)}
                     style={styles.button}
                   >
                     <View style={styles.buttonRow}>
                       <Icon name="Trash2" size={14} color={theme.colors.statusDanger} />
-                      <Text style={styles.errorText}>Remove</Text>
+                      <Text style={styles.errorText}>删除</Text>
                     </View>
                   </Pressable>
                 ) : null}
@@ -331,24 +333,24 @@ export function OpenInSettingsScreen({ theme, layout }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Add Custom Script Preset">
+      <SettingsSection title="添加自定义脚本预设">
         <SettingsCard>
           <SettingsRow
-            label="Script protocol"
-            hint="Paseo daemon runs your command on the host and passes a JSON payload on stdin containing filePath, lineStart, workspaceDir, vscodeIpcSocket, vscodeRemoteCli, matchedWorkspaceFile, and fallbackUrl."
+            label="脚本调用协议"
+            hint="Daemon 在宿主机执行你的脚本，并通过 stdin 传入 JSON（包含 filePath、lineStart、workspaceDir、vscodeIpcSocket、vscodeRemoteCli、matchedWorkspaceFile、fallbackUrl 等字段）。"
           >
             <View style={{ gap: 10 }}>
               <TextInput
                 value={newName}
                 onChangeText={setNewName}
-                placeholder="Preset name (e.g. My VS Code Script)"
+                placeholder="预设名称（例如：我的 VS Code 脚本）"
                 placeholderTextColor={theme.colors.foregroundMuted}
                 style={styles.input}
               />
               <TextInput
                 value={newCommand}
                 onChangeText={setNewCommand}
-                placeholder="Executable path (e.g. ~/dotfiles/bin/paseo-open-vscode)"
+                placeholder="可执行文件路径（例如：~/dotfiles/bin/paseo-open-vscode）"
                 placeholderTextColor={theme.colors.foregroundMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -357,7 +359,7 @@ export function OpenInSettingsScreen({ theme, layout }: PluginSurfaceProps) {
               <TextInput
                 value={newArgs}
                 onChangeText={setNewArgs}
-                placeholder="Optional arguments (space-separated)"
+                placeholder="可选参数（空格分隔，支持引号）"
                 placeholderTextColor={theme.colors.foregroundMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -366,13 +368,13 @@ export function OpenInSettingsScreen({ theme, layout }: PluginSurfaceProps) {
               {formError ? <Text style={styles.errorText}>{formError}</Text> : null}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Add custom script preset"
+                accessibilityLabel="添加自定义脚本预设"
                 onPress={() => void handleAddScriptPreset()}
                 style={styles.button}
               >
                 <View style={styles.buttonRow}>
                   <Icon name="Plus" size={14} color={theme.colors.foreground} />
-                  <Text style={styles.body}>Add Script Preset</Text>
+                  <Text style={styles.body}>添加脚本预设</Text>
                 </View>
               </Pressable>
             </View>
@@ -380,33 +382,34 @@ export function OpenInSettingsScreen({ theme, layout }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Diagnostics">
+      <SettingsSection title="连接诊断">
         <SettingsCard>
           <SettingsAction
-            label="Inspect active VS Code Remote windows"
-            hint="Verify which VS Code IPC sockets and multi-root .code-workspace folders are detected on this host."
-            actionLabel={probe.isPending ? "Scanning..." : "Scan"}
+            label="检测活跃的 VS Code Remote 窗口"
+            hint="查看当前宿主机检测到的 VS Code IPC socket 以及已展开的多根 .code-workspace 目录列表。"
+            actionLabel={probe.isPending ? "检测中..." : "立即检测"}
             disabled={probe.isPending}
             onPress={() => probe.mutate()}
           />
           {probe.data ? (
             <SettingsRow
-              label={`Detected ${probe.data.windows.length} active window(s)`}
-              hint={`Daemon hostname: ${probe.data.hostname}`}
+              label={`共检测到 ${probe.data.windows.length} 个活跃窗口`}
+              hint={`宿主机名称：${probe.data.hostname}`}
             >
               <View style={{ gap: 8 }}>
                 {probe.data.windows.length === 0 ? (
                   <Text style={styles.muted}>
-                    No active VS Code Remote SSH window found. Opens will fall back to vscode:// URL.
+                    未检测到活跃的 VS Code Remote SSH 窗口，打开时将自动回退至 vscode:// 链接。
                   </Text>
                 ) : (
                   probe.data.windows.map((win) => (
                     <View key={win.socketPath} style={styles.windowCard}>
                       <Text style={styles.body}>
-                        {win.workspaceFile ?? win.cwd} ({win.source})
+                        {win.workspaceFile ?? win.cwd}（
+                        {win.source === "extensionHost" ? "主窗口" : "终端进程"}）
                       </Text>
                       <Text style={styles.muted}>
-                        Folders ({win.folders.length}): {win.folders.join(", ")}
+                        覆盖目录（{win.folders.length}）：{win.folders.join("，")}
                       </Text>
                     </View>
                   ))

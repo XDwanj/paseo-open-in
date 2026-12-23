@@ -17,7 +17,7 @@ export type OpenPreset = z.infer<typeof openPresetSchema>;
 export const DEFAULT_PRESETS: OpenPreset[] = [
   {
     id: DEFAULT_PRESET_ID,
-    name: "VS Code (Smart Workspace)",
+    name: "VS Code（智能多根工作区）",
     kind: "vscode",
     command: "",
     args: [],
