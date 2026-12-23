@@ -7,7 +7,6 @@ import {
   type PluginLayoutTab,
   type PluginWorkspaceLayoutState,
 } from "@getpaseo/plugin/client";
-import type { PaseoWorkspace } from "@getpaseo/client";
 import {
   getSettingsRpc,
   openInSettingsSchema,
@@ -18,6 +17,10 @@ import {
   type OpenPreset,
   type OpenTargetInput,
 } from "../shared/contracts";
+
+type WorkspaceEntry = Awaited<
+  ReturnType<PluginClientContext["paseo"]["workspaces"]["list"]>
+>["entries"][number];
 
 interface TrackedWorkspaceInfo {
   id: string;
@@ -45,7 +48,7 @@ function basenameOf(filePath: string): string {
   return parts[parts.length - 1] ?? filePath;
 }
 
-function getWorkspaceDir(workspace: PaseoWorkspace): string | null {
+function getWorkspaceDir(workspace: WorkspaceEntry): string | null {
   return workspace.workspaceDirectory ?? workspace.projectRootPath ?? null;
 }
 
@@ -241,7 +244,7 @@ export class OpenInWorkspaceController {
     }
   }
 
-  private upsertWorkspace(workspace: PaseoWorkspace): void {
+  private upsertWorkspace(workspace: WorkspaceEntry): void {
     if (workspace.background || workspace.archivingAt) {
       this.removeWorkspace(workspace.id);
       return;
