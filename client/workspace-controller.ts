@@ -205,11 +205,23 @@ export class OpenInWorkspaceController {
   }
 
   async invokeOpen(input: OpenTargetInput): Promise<void> {
+    const selectedPreset = input.presetId
+      ? this.settings.presets.find((p) => p.id === input.presetId)
+      : getActivePreset(this.settings);
+    const optimisticFocus =
+      this.settings.focusAppAfterIpc && selectedPreset?.kind === "vscode";
+
+    // Start bringing VS Code to the foreground in parallel with the daemon RPC
+    // so the window switch feels instantaneous instead of waiting for two relay hops.
+    if (optimisticFocus) {
+      void openExternalUrl("vscode://").catch(() => {});
+    }
+
     const result = await this.client.rpc(openTargetRpc, input);
     if (!result.ok) {
       throw new Error(result.message);
     }
-    if (result.fallbackUrl) {
+    if (result.fallbackUrl && !(optimisticFocus && result.fallbackUrl === "vscode://")) {
       await openExternalUrl(result.fallbackUrl);
     }
   }

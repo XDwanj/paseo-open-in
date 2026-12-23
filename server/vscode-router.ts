@@ -1,7 +1,24 @@
 import fs from "node:fs/promises";
+import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const WINDOW_CACHE_TTL_MS = 10_000;
+const ALIAS_CACHE_TTL_MS = 60_000;
+
+let cachedWindows: { expiresAt: number; windows: ActiveVsCodeWindow[] } | null = null;
+let cachedSshAlias: { expiresAt: number; alias: string | null } | null = null;
+
+export interface VsCodeIpcOpenPayload {
+  type: "open";
+  fileURIs: string[];
+  folderURIs: string[];
+  gotoLineMode?: boolean;
+  forceReuseWindow?: boolean;
+  forceNewWindow?: boolean;
+}
 
 export interface ActiveVsCodeWindow {
   socketPath: string;
@@ -280,7 +297,30 @@ async function scanProcForSockets(liveSocketSet: Set<string>): Promise<Map<strin
   return bestBySocket;
 }
 
-export async function discoverActiveVsCodeWindows(): Promise<ActiveVsCodeWindow[]> {
+export function invalidateWindowCache(): void {
+  cachedWindows = null;
+}
+
+export async function discoverActiveVsCodeWindows(options?: {
+  bypassCache?: boolean;
+}): Promise<ActiveVsCodeWindow[]> {
+  const now = Date.now();
+  if (!options?.bypassCache && cachedWindows && now < cachedWindows.expiresAt) {
+    // Fast-path: verify cached sockets are still accepting connections (<1ms)
+    const checks = await Promise.all(
+      cachedWindows.windows.map(async (win) => ({
+        win,
+        live: await isUnixSocketLive(win.socketPath, 150),
+      })),
+    );
+    const alive = checks.filter((c) => c.live).map((c) => c.win);
+    if (alive.length > 0) {
+      cachedWindows = { expiresAt: now + WINDOW_CACHE_TTL_MS, windows: alive };
+      return alive;
+    }
+    cachedWindows = null;
+  }
+
   const uid = typeof process.getuid === "function" ? process.getuid() : null;
   if (uid === null) return [];
 
@@ -363,7 +403,123 @@ export async function discoverActiveVsCodeWindows(): Promise<ActiveVsCodeWindow[
     return b.mtimeMs - a.mtimeMs;
   });
 
+  if (windows.length > 0) {
+    cachedWindows = { expiresAt: Date.now() + WINDOW_CACHE_TTL_MS, windows };
+  }
   return windows;
+}
+
+/**
+ * Send an "open" request directly to the VS Code Remote IPC Unix socket over HTTP,
+ * avoiding the ~500-1000ms cold-start cost of spawning `remote-cli/code` (Node.js).
+ */
+export async function sendVsCodeIpcOpen(
+  socketPath: string,
+  payload: VsCodeIpcOpenPayload,
+  timeoutMs = 5_000,
+): Promise<void> {
+  const body = JSON.stringify(payload);
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const finish = (err?: Error) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err);
+      else resolve();
+    };
+
+    const req = http.request(
+      {
+        socketPath,
+        path: "/",
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+          "content-length": Buffer.byteLength(body),
+        },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        let data = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          data += chunk;
+        });
+        res.on("error", (err) => finish(err));
+        res.on("end", () => {
+          if (res.statusCode === 200) {
+            finish();
+          } else {
+            finish(new Error(`VS Code IPC HTTP ${res.statusCode ?? "unknown"}: ${data}`));
+          }
+        });
+      },
+    );
+
+    req.on("timeout", () => {
+      req.destroy(new Error(`VS Code IPC request timed out after ${timeoutMs}ms`));
+    });
+    req.on("error", (err) => finish(err));
+    req.end(body);
+  });
+}
+
+export function buildVsCodeIpcOpenPayload(options: {
+  action: "open_file" | "open_workspace";
+  workspaceDir: string;
+  filePath?: string;
+  lineStart?: number;
+  match: WindowMatchResult;
+}): VsCodeIpcOpenPayload {
+  const { action, workspaceDir, filePath, lineStart, match } = options;
+
+  if (action === "open_file" && filePath) {
+    const fileUri = pathToFileURL(normalizePosixPath(filePath)).href;
+    const targetUri = lineStart && lineStart > 0 ? `${fileUri}:${lineStart}` : fileUri;
+    return {
+      type: "open",
+      fileURIs: [targetUri],
+      folderURIs: [],
+      gotoLineMode: Boolean(lineStart && lineStart > 0),
+      forceReuseWindow: true,
+      forceNewWindow: false,
+    };
+  }
+
+  if (
+    match.window.workspaceFile &&
+    (match.reason === "exact_folder" || match.reason === "sibling_workspace")
+  ) {
+    return {
+      type: "open",
+      fileURIs: [pathToFileURL(normalizePosixPath(match.window.workspaceFile)).href],
+      folderURIs: [],
+      gotoLineMode: false,
+      forceReuseWindow: true,
+      forceNewWindow: false,
+    };
+  }
+
+  if (match.reason === "exact_folder") {
+    return {
+      type: "open",
+      fileURIs: [],
+      folderURIs: [pathToFileURL(normalizePosixPath(match.window.cwd)).href],
+      gotoLineMode: false,
+      forceReuseWindow: true,
+      forceNewWindow: false,
+    };
+  }
+
+  return {
+    type: "open",
+    fileURIs: [],
+    folderURIs: [pathToFileURL(normalizePosixPath(workspaceDir)).href],
+    gotoLineMode: false,
+    forceReuseWindow: false,
+    forceNewWindow: true,
+  };
 }
 
 /**
@@ -457,6 +613,11 @@ export function selectWindowForTarget(
  * so fallback `vscode://` URLs work out of the box even when `sshHostAlias` is empty.
  */
 export async function detectRecentSshRemoteAlias(homeDir = os.homedir()): Promise<string | null> {
+  const now = Date.now();
+  if (homeDir === os.homedir() && cachedSshAlias && now < cachedSshAlias.expiresAt) {
+    return cachedSshAlias.alias;
+  }
+
   const logsRoot = path.join(homeDir, ".vscode-server", "data", "logs");
   let sessionDirs: string[];
   try {
@@ -486,7 +647,12 @@ export async function detectRecentSshRemoteAlias(homeDir = os.homedir()): Promis
         const matches = [...content.matchAll(/ssh-remote\+([A-Za-z0-9._:@-]+)/g)];
         if (matches.length > 0) {
           const alias = matches[matches.length - 1][1];
-          if (alias) return alias;
+          if (alias) {
+            if (homeDir === os.homedir()) {
+              cachedSshAlias = { expiresAt: now + ALIAS_CACHE_TTL_MS, alias };
+            }
+            return alias;
+          }
         }
       } catch {
         // Ignore unreadable or missing log
@@ -494,6 +660,9 @@ export async function detectRecentSshRemoteAlias(homeDir = os.homedir()): Promis
     }
   }
 
+  if (homeDir === os.homedir()) {
+    cachedSshAlias = { expiresAt: now + ALIAS_CACHE_TTL_MS, alias: null };
+  }
   return null;
 }
 

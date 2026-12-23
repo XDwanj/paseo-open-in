@@ -9,12 +9,15 @@ import type {
   OpenTargetOutput,
 } from "../shared/contracts";
 import {
+  buildVsCodeIpcOpenPayload,
   buildVsCodeRemoteFallbackUrl,
   detectRecentSshRemoteAlias,
   discoverActiveVsCodeWindows,
   findSiblingWorkspaceFile,
+  invalidateWindowCache,
   normalizePosixPath,
   selectWindowForTarget,
+  sendVsCodeIpcOpen,
   type ActiveVsCodeWindow,
   type WindowMatchResult,
 } from "./vscode-router";
@@ -232,21 +235,27 @@ async function runBuiltInVsCode(options: {
   workspaceDir: string;
   filePath?: string;
   match: WindowMatchResult | null;
-  fallbackUrl: string;
+  getFallbackUrl: () => Promise<string>;
   focusAppAfterIpc: boolean;
 }): Promise<OpenTargetOutput> {
-  const { input, workspaceDir, filePath, match, fallbackUrl, focusAppAfterIpc } = options;
+  const { input, workspaceDir, filePath, match, getFallbackUrl, focusAppAfterIpc } = options;
 
-  if (!match || !match.window.remoteCliPath) {
+  if (!match) {
     return {
       ok: true,
       mode: "fallback_url",
-      fallbackUrl,
+      fallbackUrl: await getFallbackUrl(),
       message: "未检测到活跃的 VS Code Remote IPC 窗口，改用 vscode:// 链接唤起。",
     };
   }
 
-  const cliArgs = buildVsCodeCliArgs({
+  const label =
+    input.action === "open_file" && filePath
+      ? `${path.posix.basename(filePath)}${input.lineStart ? `:${input.lineStart}` : ""}`
+      : path.posix.basename(workspaceDir);
+
+  // Fast path: send JSON directly over HTTP-over-Unix-Socket (no Node.js child process spawn)
+  const ipcPayload = buildVsCodeIpcOpenPayload({
     action: input.action,
     workspaceDir,
     filePath,
@@ -255,19 +264,7 @@ async function runBuiltInVsCode(options: {
   });
 
   try {
-    const safeCwd = fs.existsSync(workspaceDir) ? workspaceDir : os.homedir();
-    await execCommand(match.window.remoteCliPath, cliArgs, {
-      cwd: safeCwd,
-      env: {
-        ...process.env,
-        VSCODE_IPC_HOOK_CLI: match.window.socketPath,
-      },
-      timeout: 10_000,
-    });
-    const label =
-      input.action === "open_file" && filePath
-        ? `${path.posix.basename(filePath)}${input.lineStart ? `:${input.lineStart}` : ""}`
-        : path.posix.basename(workspaceDir);
+    await sendVsCodeIpcOpen(match.window.socketPath, ipcPayload);
     return {
       ok: true,
       mode: "ipc",
@@ -275,12 +272,50 @@ async function runBuiltInVsCode(options: {
       matchedWindow: match.window.cwd,
       ...(focusAppAfterIpc ? { fallbackUrl: "vscode://" } : {}),
     };
-  } catch (err) {
-    console.error("[paseo-open-in] remote-cli failed, falling back to vscode:// URL:", err);
+  } catch (directErr) {
+    // Fallback 1: try remote-cli/code in case VS Code changed its internal HTTP protocol
+    if (match.window.remoteCliPath) {
+      const cliArgs = buildVsCodeCliArgs({
+        action: input.action,
+        workspaceDir,
+        filePath,
+        lineStart: input.lineStart,
+        match,
+      });
+      try {
+        const safeCwd = fs.existsSync(workspaceDir) ? workspaceDir : os.homedir();
+        await execCommand(match.window.remoteCliPath, cliArgs, {
+          cwd: safeCwd,
+          env: {
+            ...process.env,
+            VSCODE_IPC_HOOK_CLI: match.window.socketPath,
+          },
+          timeout: 10_000,
+        });
+        return {
+          ok: true,
+          mode: "ipc",
+          message: `已在 VS Code（${path.posix.basename(match.window.cwd)}）中打开 ${label}`,
+          matchedWindow: match.window.cwd,
+          ...(focusAppAfterIpc ? { fallbackUrl: "vscode://" } : {}),
+        };
+      } catch (cliErr) {
+        invalidateWindowCache();
+        console.error(
+          "[paseo-open-in] direct IPC and remote-cli failed, falling back to vscode:// URL:",
+          directErr,
+          cliErr,
+        );
+      }
+    } else {
+      invalidateWindowCache();
+      console.error("[paseo-open-in] direct IPC failed, falling back to vscode:// URL:", directErr);
+    }
+
     return {
       ok: true,
       mode: "fallback_url",
-      fallbackUrl,
+      fallbackUrl: await getFallbackUrl(),
       message: "VS Code IPC 打开失败，改用 vscode:// 链接唤起。",
       matchedWindow: match.window.cwd,
     };
@@ -292,6 +327,7 @@ export async function executeOpenTarget(
   settings: OpenInSettings,
   windowsOverride?: readonly ActiveVsCodeWindow[],
 ): Promise<OpenTargetOutput> {
+  const t0 = Date.now();
   const preset = pickPreset(settings, input.presetId);
   if (!preset) {
     return {
@@ -308,25 +344,31 @@ export async function executeOpenTarget(
   const windows = windowsOverride ?? (await discoverActiveVsCodeWindows());
   const match = selectWindowForTarget(windows, routingTarget, workspaceDir);
 
-  let fallbackWorkspaceFile = match?.window.workspaceFile ?? null;
-  if (!fallbackWorkspaceFile && input.action === "open_workspace") {
-    fallbackWorkspaceFile = await findSiblingWorkspaceFile(workspaceDir);
-  }
-
-  const configuredAlias = settings.sshHostAlias.trim();
-  const detectedAlias = configuredAlias ? null : await detectRecentSshRemoteAlias();
-  const sshHostAlias = configuredAlias || detectedAlias || os.hostname();
-  const fallbackUrl = buildVsCodeRemoteFallbackUrl({
-    sshHostAlias,
-    action: input.action,
-    workspaceDir,
-    filePath,
-    lineStart: input.lineStart,
-    workspaceFile: fallbackWorkspaceFile,
-  });
+  let computedFallback: { sshHostAlias: string; fallbackUrl: string } | null = null;
+  const resolveFallback = async () => {
+    if (computedFallback) return computedFallback;
+    let fallbackWorkspaceFile = match?.window.workspaceFile ?? null;
+    if (!fallbackWorkspaceFile && input.action === "open_workspace") {
+      fallbackWorkspaceFile = await findSiblingWorkspaceFile(workspaceDir);
+    }
+    const configuredAlias = settings.sshHostAlias.trim();
+    const detectedAlias = configuredAlias ? null : await detectRecentSshRemoteAlias();
+    const sshHostAlias = configuredAlias || detectedAlias || os.hostname();
+    const fallbackUrl = buildVsCodeRemoteFallbackUrl({
+      sshHostAlias,
+      action: input.action,
+      workspaceDir,
+      filePath,
+      lineStart: input.lineStart,
+      workspaceFile: fallbackWorkspaceFile,
+    });
+    computedFallback = { sshHostAlias, fallbackUrl };
+    return computedFallback;
+  };
 
   let result: OpenTargetOutput;
   if (preset.kind === "script") {
+    const { sshHostAlias, fallbackUrl } = await resolveFallback();
     const payload: CustomScriptPayload = {
       action: input.action,
       presetId: preset.id,
@@ -352,13 +394,13 @@ export async function executeOpenTarget(
       workspaceDir,
       filePath,
       match,
-      fallbackUrl,
+      getFallbackUrl: async () => (await resolveFallback()).fallbackUrl,
       focusAppAfterIpc: settings.focusAppAfterIpc,
     });
   }
 
   console.log(
-    `[paseo-open-in] action=${input.action} preset=${preset.id} mode=${result.mode} target=${routingTarget}${input.lineStart ? `:${input.lineStart}` : ""} match=${match?.reason ?? "none"}`,
+    `[paseo-open-in] action=${input.action} preset=${preset.id} mode=${result.mode} ms=${Date.now() - t0} target=${routingTarget}${input.lineStart ? `:${input.lineStart}` : ""} match=${match?.reason ?? "none"}`,
   );
   return result;
 }

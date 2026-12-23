@@ -35,7 +35,7 @@ export default function contribute(server: PluginServerContext) {
   });
 
   server.handle(probeWindowsRpc, async () => {
-    const windows = await discoverActiveVsCodeWindows();
+    const windows = await discoverActiveVsCodeWindows({ bypassCache: true });
     return {
       hostname: os.hostname(),
       windows: windows.map((w) => ({

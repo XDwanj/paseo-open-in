@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
+  buildVsCodeIpcOpenPayload,
   buildVsCodeRemoteFallbackUrl,
   extractRemoteCliFromCmdline,
   parseWorkspaceFileFolders,
@@ -278,6 +279,60 @@ test("selectWindowForTarget never treats home directory as exact_folder for nest
   );
   assert.equal(matched?.window.socketPath, masterWindow.socketPath);
   assert.equal(matched?.reason, "sibling_workspace");
+});
+
+test("buildVsCodeIpcOpenPayload constructs direct HTTP IPC payloads accurately", () => {
+  const masterWindow: ActiveVsCodeWindow = {
+    socketPath: "/run/user/1000/vscode-ipc-master.sock",
+    remoteCliPath: "/bin/code",
+    cwd: "/work/backend/master",
+    workspaceFile: "/work/backend/master/master.code-workspace",
+    folders: ["/work/backend/master", "/work/backend/feat_wj_coupon_card"],
+    source: "extensionHost",
+    mtimeMs: 1000,
+  };
+
+  assert.deepEqual(
+    buildVsCodeIpcOpenPayload({
+      action: "open_file",
+      workspaceDir: "/work/backend/feat_wj_coupon_card",
+      filePath: "/work/backend/feat_wj_coupon_card/mini-app/a.go",
+      lineStart: 42,
+      match: {
+        window: masterWindow,
+        reason: "exact_folder",
+        matchedFolder: "/work/backend/feat_wj_coupon_card",
+      },
+    }),
+    {
+      type: "open",
+      fileURIs: ["file:///work/backend/feat_wj_coupon_card/mini-app/a.go:42"],
+      folderURIs: [],
+      gotoLineMode: true,
+      forceReuseWindow: true,
+      forceNewWindow: false,
+    },
+  );
+
+  assert.deepEqual(
+    buildVsCodeIpcOpenPayload({
+      action: "open_workspace",
+      workspaceDir: "/work/backend/feat_wj_coupon_card",
+      match: {
+        window: masterWindow,
+        reason: "exact_folder",
+        matchedFolder: "/work/backend/feat_wj_coupon_card",
+      },
+    }),
+    {
+      type: "open",
+      fileURIs: ["file:///work/backend/master/master.code-workspace"],
+      folderURIs: [],
+      gotoLineMode: false,
+      forceReuseWindow: true,
+      forceNewWindow: false,
+    },
+  );
 });
 
 test("resolveFilePath and buildVsCodeRemoteFallbackUrl handle relative and absolute paths", () => {
