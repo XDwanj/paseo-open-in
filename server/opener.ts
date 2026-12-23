@@ -233,8 +233,9 @@ async function runBuiltInVsCode(options: {
   filePath?: string;
   match: WindowMatchResult | null;
   fallbackUrl: string;
+  focusAppAfterIpc: boolean;
 }): Promise<OpenTargetOutput> {
-  const { input, workspaceDir, filePath, match, fallbackUrl } = options;
+  const { input, workspaceDir, filePath, match, fallbackUrl, focusAppAfterIpc } = options;
 
   if (!match || !match.window.remoteCliPath) {
     return {
@@ -272,6 +273,7 @@ async function runBuiltInVsCode(options: {
       mode: "ipc",
       message: `已在 VS Code（${path.posix.basename(match.window.cwd)}）中打开 ${label}`,
       matchedWindow: match.window.cwd,
+      ...(focusAppAfterIpc ? { fallbackUrl: "vscode://" } : {}),
     };
   } catch (err) {
     console.error("[paseo-open-in] remote-cli failed, falling back to vscode:// URL:", err);
@@ -323,6 +325,7 @@ export async function executeOpenTarget(
     workspaceFile: fallbackWorkspaceFile,
   });
 
+  let result: OpenTargetOutput;
   if (preset.kind === "script") {
     const payload: CustomScriptPayload = {
       action: input.action,
@@ -342,14 +345,20 @@ export async function executeOpenTarget(
       matchReason: match?.reason ?? null,
       fallbackUrl,
     };
-    return runCustomScript(preset, payload);
+    result = await runCustomScript(preset, payload);
+  } else {
+    result = await runBuiltInVsCode({
+      input,
+      workspaceDir,
+      filePath,
+      match,
+      fallbackUrl,
+      focusAppAfterIpc: settings.focusAppAfterIpc,
+    });
   }
 
-  return runBuiltInVsCode({
-    input,
-    workspaceDir,
-    filePath,
-    match,
-    fallbackUrl,
-  });
+  console.log(
+    `[paseo-open-in] action=${input.action} preset=${preset.id} mode=${result.mode} target=${routingTarget}${input.lineStart ? `:${input.lineStart}` : ""} match=${match?.reason ?? "none"}`,
+  );
+  return result;
 }

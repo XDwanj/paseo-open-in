@@ -260,10 +260,17 @@ export function OpenInSettingsScreen({ theme, layout }: PluginSurfaceProps) {
           />
           <SettingsSwitch
             label="跳转后自动关闭临时文件标签页"
-            hint="将文件交给外部工具打开后自动关闭 Paseo 刚弹出的临时文件 tab，保持聊天视野并确保重复点击可再次触发。"
+            hint="将文件交给外部工具打开后立即关闭 Paseo 刚弹出的临时文件 tab，减少界面闪烁并确保重复点击可再次触发。"
             value={values.closeRedirectedTab}
             disabled={settings.saving || !values.autoRedirectFileClicks}
             onValueChange={(next) => void savePatch({ closeRedirectedTab: next })}
+          />
+          <SettingsSwitch
+            label="IPC 打开后将 VS Code 切到前台"
+            hint="通过远程 IPC 打开文件后唤起本地 VS Code 窗口置顶（双屏或不想弹系统协议确认时可关闭）。"
+            value={values.focusAppAfterIpc}
+            disabled={settings.saving}
+            onValueChange={(next) => void savePatch({ focusAppAfterIpc: next })}
           />
           <SettingsSelect
             label="默认打开方式"

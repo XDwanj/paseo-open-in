@@ -521,6 +521,15 @@ export class OpenInWorkspaceController {
     const tabModified = triggeredTab.modified;
     const restoreTabId = binding.lastNonFileTabId;
 
+    // Close the temporary Paseo file tab immediately instead of waiting for the RPC
+    // round-trip so the flash is minimized and focus returns to the chat right away.
+    if (this.settings.closeRedirectedTab && !tabModified) {
+      layout.close(tabIdToClose);
+      if (restoreTabId) {
+        layout.focus(restoreTabId);
+      }
+    }
+
     void this.invokeOpen({
       action: "open_file",
       workspaceId: binding.info.id,
@@ -529,18 +538,8 @@ export class OpenInWorkspaceController {
       filePath,
       lineStart,
       lineEnd,
-    })
-      .then(() => {
-        if (this.disposed) return;
-        if (this.settings.closeRedirectedTab && !tabModified) {
-          layout.close(tabIdToClose);
-          if (restoreTabId) {
-            layout.focus(restoreTabId);
-          }
-        }
-      })
-      .catch((err) => {
-        console.error("[paseo-open-in] auto-redirect failed:", err);
-      });
+    }).catch((err) => {
+      console.error("[paseo-open-in] auto-redirect failed:", err);
+    });
   }
 }

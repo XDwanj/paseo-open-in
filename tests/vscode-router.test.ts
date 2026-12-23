@@ -281,6 +281,7 @@ test("selectWindowForTarget never treats home directory as exact_folder for nest
 });
 
 test("resolveFilePath and buildVsCodeRemoteFallbackUrl handle relative and absolute paths", () => {
+  assert.equal(openInSettingsSchema.parse({}).focusAppAfterIpc, true);
   assert.equal(resolveFilePath("/work/ws", "a/b.go"), "/work/ws/a/b.go");
   assert.equal(resolveFilePath("/work/ws", "/abs/c.go"), "/abs/c.go");
   assert.equal(

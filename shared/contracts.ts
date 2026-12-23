@@ -27,6 +27,7 @@ export const DEFAULT_PRESETS: OpenPreset[] = [
 export const openInSettingsSchema = z.object({
   autoRedirectFileClicks: z.boolean().default(true),
   closeRedirectedTab: z.boolean().default(true),
+  focusAppAfterIpc: z.boolean().default(true),
   defaultPresetId: z.string().default(DEFAULT_PRESET_ID),
   sshHostAlias: z.string().default(""),
   presets: z.array(openPresetSchema).default(DEFAULT_PRESETS),
